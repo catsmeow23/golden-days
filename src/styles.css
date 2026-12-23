@@ -10,6 +10,24 @@
 .day-number{position:relative;z-index:1}.gold-ingot{position:absolute;left:50%;bottom:2px;z-index:1;width:22px;height:14px;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 1px 1px #30201299)}.legend-ingot{width:16px;height:10px;filter:drop-shadow(0 1px 1px #30201266)}.mini-days button{position:relative}.mini-day-number{position:relative;z-index:1}.mini-days button b{position:absolute;right:1px;top:-1px;z-index:1;color:#51351c;font-size:6px;line-height:1}.mini-gold-ingot{position:absolute;left:50%;bottom:1px;z-index:1;width:11px;height:7px;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 1px 1px #30201299)}
 @media(max-width:600px){.gold-ingot{width:18px;height:11px;bottom:1px}.mini-gold-ingot{width:8px;height:5px}.mini-day-number{font-size:6px}.mini-days button b{font-size:5px;right:0;top:0}}
 .mini-days button{display:grid;place-items:center;line-height:1}
+.monthly-targets{grid-template-columns:repeat(4,minmax(0,1fr))}
+.indulgence-card{position:relative;overflow:hidden;padding-top:18px}
+.indulgence-photo,.indulgence-placeholder{width:calc(100% + 40px);height:160px;margin:-18px -20px 15px;object-fit:cover}
+.indulgence-placeholder{display:grid;place-items:center;background:linear-gradient(135deg,#f8f0d7,#eee2b8);color:#b49336;font-size:42px}
+.indulgence-card h3{min-height:0;margin-bottom:8px}
+.indulgence-price{margin:12px 0 0;color:#716b5d;font-size:10px}
+.indulgence-price span{color:var(--muted)}
+.indulgence-link{display:inline-block;margin-top:8px;text-decoration:none}
+.indulged-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.indulged-item{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px}
+.indulged-item>div{display:grid;grid-template-columns:44px 1fr;column-gap:10px;align-items:center;min-width:0}
+.indulged-item img{grid-row:span 3;width:44px;height:44px;object-fit:cover;border-radius:8px}
+.indulged-item strong{font-family:var(--serif);font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.indulged-item small{font-size:9px;color:var(--muted)}
+.indulged-item>a{white-space:nowrap;text-decoration:none}
+.photo-preview{display:flex;align-items:center;gap:12px;margin:12px 0}
+.photo-preview img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+@media(max-width:600px){.indulgence-photo,.indulgence-placeholder{width:calc(100% + 34px);height:145px;margin:-17px -17px 13px}.indulged-grid{grid-template-columns:1fr}}
 .home-calendar-stack{display:flex;flex-direction:column;gap:14px;min-width:0}.monthly-summary{padding:21px 24px}.monthly-summary-heading{margin-bottom:18px}.monthly-summary-heading .eyebrow{margin-bottom:5px}.monthly-summary-heading h2{margin-bottom:5px}.monthly-targets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.monthly-targets>div{display:flex;flex-direction:column;gap:5px}.monthly-targets strong{font-family:var(--serif);font-size:23px;font-weight:500;line-height:1.1}.monthly-targets span{font-size:9px;line-height:1.4;color:var(--muted)}.monthly-progress-label{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:17px 0 8px;font-size:10px;color:var(--muted)}.monthly-progress-label strong{font-size:11px;color:var(--ink)}.monthly-progress .progress-track{height:8px;background:#f0ede5}.monthly-progress .progress-track span{background:linear-gradient(90deg,#d3ad3d,#f0d56f)}.monthly-progress-note{margin-top:7px;font-size:10px}.monthly-bonus{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:15px;padding:11px 12px;border-radius:10px;background:#fcf8e9}.monthly-bonus>span{display:flex;flex-direction:column;gap:3px;font-size:10px}.monthly-bonus small{font-size:9px;color:var(--muted)}.monthly-bonus strong{font-family:var(--serif);font-size:16px;font-weight:500;color:#987816}
 @media(max-width:850px){.monthly-targets{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.monthly-summary{padding:18px 16px}.monthly-targets{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}.monthly-targets strong{font-size:21px}.monthly-progress-label{font-size:9px}.monthly-progress-label strong{font-size:10px}}
