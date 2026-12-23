@@ -37,6 +37,7 @@ const initial: Data = {
   entries: {}, bonusActivities: {}, rewards: starterRewards, redemptions: [], conversions: [], purchases: [],
   goal: { name: "", target: 0, active: false }, onboardingDone: false,
 };
+const POINTS = { alcoholFree: 1, workout: 1, both: 1, sewing: 3 } as const;
 
 function readData(): Data {
   try {
@@ -54,8 +55,8 @@ function todayIn(timezone: string) {
   } catch { return new Date().toISOString().slice(0, 10); }
 }
 function shiftMonth(date: Date, amount: number) { return new Date(date.getFullYear(), date.getMonth() + amount, 1); }
-function pointsFor(entry?: Entry) { return !entry ? 0 : (entry.alcoholFree ? 1 : 0) + (entry.workedOut ? 1 : 0) + (entry.alcoholFree && entry.workedOut ? 1 : 0); }
-function bonusPointsFor(activity?: BonusActivity) { return activity?.sewing ? 3 : 0; }
+function pointsFor(entry?: Entry) { return !entry ? 0 : (entry.alcoholFree ? POINTS.alcoholFree : 0) + (entry.workedOut ? POINTS.workout : 0) + (entry.alcoholFree && entry.workedOut ? POINTS.both : 0); }
+function bonusPointsFor(activity?: BonusActivity) { return activity?.sewing ? POINTS.sewing : 0; }
 function pointsOnDay(entry?: Entry, activity?: BonusActivity) { return pointsFor(entry) + bonusPointsFor(activity); }
 function monthKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`; }
 function money(value: number) { return new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(value); }
@@ -111,6 +112,12 @@ export default function App() {
   const cashBalance = cashEarned - cashSpent;
   const monthEntries = Object.entries(data.entries).filter(([date]) => date.startsWith(monthKey(month)));
   const monthKeyValue = monthKey(month);
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const monthlyWorkoutTarget = Math.round(daysInMonth * 5 / 7);
+  const monthlyRestDays = daysInMonth - monthlyWorkoutTarget;
+  const monthlyPotentialPoints = daysInMonth * POINTS.alcoholFree + monthlyWorkoutTarget * (POINTS.workout + POINTS.both);
+  const monthlyHabitPoints = monthEntries.reduce((sum, [, entry]) => sum + pointsFor(entry), 0);
+  const monthlySewingPoints = Object.entries(data.bonusActivities).filter(([date]) => date.startsWith(monthKeyValue)).reduce((sum, [, activity]) => sum + bonusPointsFor(activity), 0);
   const monthlyPoints = [...new Set([...monthEntries.map(([date]) => date), ...Object.keys(data.bonusActivities).filter((date) => date.startsWith(monthKeyValue))])].reduce((sum, date) => sum + pointsOnDay(data.entries[date], data.bonusActivities[date]), 0);
   const monthAlcoholFree = monthEntries.filter(([, entry]) => entry.alcoholFree).length;
   const monthWorkouts = monthEntries.filter(([, entry]) => entry.workedOut).length;
@@ -240,11 +247,27 @@ export default function App() {
           <Stat label="Available points" value={balance} unit="pts" highlight />
         </div>
         <div className="home-columns">
-          <section className="card home-calendar">
-            <div className="card-heading"><div><p className="eyebrow">YOUR RHYTHM</p><h2>{formatMonth(month)}</h2></div><CalendarControls month={month} setMonth={setMonth} today={today} /></div>
-            <Calendar month={month} entries={data.entries} bonusActivities={data.bonusActivities} today={today} startDate={data.startDate} onSelect={openEntry} />
-            <Legend />
-          </section>
+          <div className="home-calendar-stack">
+            <section className="card home-calendar">
+              <div className="card-heading"><div><p className="eyebrow">YOUR RHYTHM</p><h2>{formatMonth(month)}</h2></div><CalendarControls month={month} setMonth={setMonth} today={today} /></div>
+              <Calendar month={month} entries={data.entries} bonusActivities={data.bonusActivities} today={today} startDate={data.startDate} onSelect={openEntry} />
+              <Legend />
+            </section>
+            <section className="card monthly-summary" aria-labelledby="monthly-summary-title">
+              <div className="monthly-summary-heading"><div><p className="eyebrow">A GENTLE MONTHLY GUIDE</p><h2 id="monthly-summary-title">Your Golden Potential</h2><p className="subtle">Consistency, not perfection.</p></div></div>
+              <div className="monthly-targets">
+                <div><strong>{daysInMonth}</strong><span>Alcohol-free day target</span></div>
+                <div><strong>{monthlyWorkoutTarget}</strong><span>Workout target</span></div>
+                <div><strong>{monthlyRestDays}</strong><span>Allocated rest days</span></div>
+                <div><strong>{monthlyPotentialPoints}</strong><span>Potential monthly points</span></div>
+                <div><strong>{money(monthlyPotentialPoints * data.rate)}</strong><span>Potential cash rewards</span></div>
+              </div>
+              <div className="monthly-progress-label"><span>Points earned toward your goal</span><strong>{monthlyHabitPoints} / {monthlyPotentialPoints} pts</strong></div>
+              <div className="monthly-progress"><Progress value={monthlyHabitPoints} max={monthlyPotentialPoints} /></div>
+              <p className="subtle monthly-progress-note">Rest days never take points away, and workouts beyond this target still count.</p>
+              <div className="monthly-bonus"><span>Sewing bonus points <small>Additional earnings, not needed for your goal</small></span><strong>+{monthlySewingPoints} pts</strong></div>
+            </section>
+          </div>
           <aside className="side-stack">
             <section className="card quote-card"><span className="quote-star">✦</span><p>{quote}</p><small>A NOTE FOR TODAY</small></section>
             <section className="card wallet-card">
