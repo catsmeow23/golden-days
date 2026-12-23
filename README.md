@@ -4,7 +4,7 @@
 
 ## Privacy first
 
-The public GitHub Pages site contains only the application source. Calendar entries, notes, reward history, settings, and balances are stored in the browser's local storage on the device where they are entered. They are not uploaded to a server, and there are no analytics or account services. Clearing browser data removes the local journal; use **Settings → Download full backup** to save a private JSON backup and **Restore backup** to load it later. Keep backup files private.
+The public GitHub Pages site contains only the application source. Calendar entries, notes, optional bonus activity history, reward history, settings, and balances are stored in the browser's local storage on the device where they are entered. They are not uploaded to a server, and there are no analytics or account services. Clearing browser data removes the local journal; use **Settings → Download full backup** to save a private JSON backup and **Restore backup** to load it later. Keep backup files private.
 
 Data does not automatically sync between devices or browsers. Offline changes remain saved locally on the current device. The service worker caches the app shell for offline use after the site has been loaded once online.
 

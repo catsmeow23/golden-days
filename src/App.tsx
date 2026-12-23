@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 type Entry = { alcoholFree: boolean; workedOut: boolean; workoutType?: string; notes?: string };
+type BonusActivity = { sewing?: boolean };
 type Reward = { id: string; name: string; description: string; category: string; cost: number; value?: number; archived?: boolean; pinned?: boolean };
 type Redemption = { id: string; name: string; points: number; date: string };
 type Conversion = { id: string; points: number; rate: number; amount: number; date: string };
@@ -8,7 +9,7 @@ type Purchase = { id: string; name: string; amount: number; date: string; notes?
 type Goal = { name: string; target: number; active: boolean };
 type Data = {
   displayName: string; startDate: string; timezone: string; rate: number; workoutDefinition: string;
-  entries: Record<string, Entry>; rewards: Reward[]; redemptions: Redemption[];
+  entries: Record<string, Entry>; bonusActivities: Record<string, BonusActivity>; rewards: Reward[]; redemptions: Redemption[];
   conversions: Conversion[]; purchases: Purchase[]; goal: Goal; onboardingDone: boolean;
 };
 
@@ -33,7 +34,7 @@ const categories = ["Little luxuries", "Creativity", "Books and reading", "Beaut
 const icons: Record<string, string> = { Home: "☼", Calendar: "▦", Rewards: "♡", Insights: "⌁", Settings: "⚙" };
 const initial: Data = {
   displayName: "", startDate: START, timezone: "America/New_York", rate: 1, workoutDefinition: "",
-  entries: {}, rewards: starterRewards, redemptions: [], conversions: [], purchases: [],
+  entries: {}, bonusActivities: {}, rewards: starterRewards, redemptions: [], conversions: [], purchases: [],
   goal: { name: "", target: 0, active: false }, onboardingDone: false,
 };
 
@@ -42,7 +43,7 @@ function readData(): Data {
     const raw = localStorage.getItem(KEY);
     if (!raw) return initial;
     const parsed = JSON.parse(raw) as Partial<Data>;
-    return { ...initial, ...parsed, onboardingDone: parsed.onboardingDone ?? true, entries: parsed.entries ?? {}, rewards: parsed.rewards ?? starterRewards, redemptions: parsed.redemptions ?? [], conversions: parsed.conversions ?? [], purchases: parsed.purchases ?? [], goal: parsed.goal ?? initial.goal };
+    return { ...initial, ...parsed, onboardingDone: parsed.onboardingDone ?? true, entries: parsed.entries ?? {}, bonusActivities: parsed.bonusActivities ?? {}, rewards: parsed.rewards ?? starterRewards, redemptions: parsed.redemptions ?? [], conversions: parsed.conversions ?? [], purchases: parsed.purchases ?? [], goal: parsed.goal ?? initial.goal };
   } catch {
     return initial;
   }
@@ -54,6 +55,8 @@ function todayIn(timezone: string) {
 }
 function shiftMonth(date: Date, amount: number) { return new Date(date.getFullYear(), date.getMonth() + amount, 1); }
 function pointsFor(entry?: Entry) { return !entry ? 0 : (entry.alcoholFree ? 1 : 0) + (entry.workedOut ? 1 : 0) + (entry.alcoholFree && entry.workedOut ? 1 : 0); }
+function bonusPointsFor(activity?: BonusActivity) { return activity?.sewing ? 3 : 0; }
+function pointsOnDay(entry?: Entry, activity?: BonusActivity) { return pointsFor(entry) + bonusPointsFor(activity); }
 function monthKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`; }
 function money(value: number) { return new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(value); }
 function uid() { return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
@@ -78,6 +81,7 @@ export default function App() {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [selectedDate, setSelectedDate] = useState("");
   const [entryDraft, setEntryDraft] = useState<Entry>({ alcoholFree: true, workedOut: false });
+  const [bonusExpanded, setBonusExpanded] = useState(true);
   const [modal, setModal] = useState("");
   const [rewardDraft, setRewardDraft] = useState<Reward | null>(null);
   const [notice, setNotice] = useState("");
@@ -99,18 +103,25 @@ export default function App() {
     return () => { window.removeEventListener("online", updateConnection); window.removeEventListener("offline", updateConnection); };
   }, []);
   const today = todayIn(data.timezone);
-  const allEarned = Object.values(data.entries).reduce((sum, entry) => sum + pointsFor(entry), 0);
+  const allEarned = [...new Set([...Object.keys(data.entries), ...Object.keys(data.bonusActivities)])].reduce((sum, date) => sum + pointsOnDay(data.entries[date], data.bonusActivities[date]), 0);
   const spent = data.redemptions.reduce((sum, item) => sum + item.points, 0) + data.conversions.reduce((sum, item) => sum + item.points, 0);
   const balance = allEarned - spent;
   const cashEarned = data.conversions.reduce((sum, item) => sum + item.amount, 0);
   const cashSpent = data.purchases.reduce((sum, item) => sum + item.amount, 0);
   const cashBalance = cashEarned - cashSpent;
   const monthEntries = Object.entries(data.entries).filter(([date]) => date.startsWith(monthKey(month)));
-  const monthlyPoints = monthEntries.reduce((sum, [, entry]) => sum + pointsFor(entry), 0);
+  const monthKeyValue = monthKey(month);
+  const monthlyPoints = [...new Set([...monthEntries.map(([date]) => date), ...Object.keys(data.bonusActivities).filter((date) => date.startsWith(monthKeyValue))])].reduce((sum, date) => sum + pointsOnDay(data.entries[date], data.bonusActivities[date]), 0);
   const monthAlcoholFree = monthEntries.filter(([, entry]) => entry.alcoholFree).length;
   const monthWorkouts = monthEntries.filter(([, entry]) => entry.workedOut).length;
   const pinned = data.rewards.find((reward) => reward.pinned && !reward.archived);
   const quote = messages[(new Date().getDate() - 1) % messages.length];
+  const dailyTransactions = [...new Set([...Object.keys(data.entries), ...Object.keys(data.bonusActivities)])].map((date) => {
+    const entry = data.entries[date];
+    const activity = data.bonusActivities[date];
+    const details = [entry ? entry.alcoholFree ? "alcohol-free" : "alcohol" : "", entry?.workedOut ? "workout" : "", activity?.sewing ? "made time to sew" : ""].filter(Boolean).join(" · ");
+    return { title: "Daily achievement", detail: `${pointsOnDay(entry, activity)} points${details ? ` · ${details}` : ""}`, date };
+  });
 
   function update(patch: Partial<Data>) { setData((current) => ({ ...current, ...patch })); }
   function openEntry(date: string) {
@@ -131,6 +142,17 @@ export default function App() {
   }
   function clearEntry() {
     const entries = { ...data.entries }; delete entries[selectedDate]; update({ entries }); setModal(""); setNotice("Entry cleared.");
+  }
+  function setSewingBonus(checked: boolean) {
+    setData((current) => {
+      const bonusActivities = { ...current.bonusActivities };
+      const activities = { ...bonusActivities[selectedDate] };
+      if (checked) activities.sewing = true;
+      else delete activities.sewing;
+      if (Object.keys(activities).length) bonusActivities[selectedDate] = activities;
+      else delete bonusActivities[selectedDate];
+      return { ...current, bonusActivities };
+    });
   }
   function redeem(reward: Reward) {
     if (balance < reward.cost) return;
@@ -164,7 +186,11 @@ export default function App() {
     setModal(""); setNotice("Purchase added to your personal ledger.");
   }
   function exportEntries() {
-    const rows = [["date", "alcohol_free", "worked_out", "workout_type", "notes"], ...Object.entries(data.entries).sort(([a], [b]) => a.localeCompare(b)).map(([date, entry]) => [date, entry.alcoholFree, entry.workedOut, entry.workoutType, entry.notes])];
+    const dates = [...new Set([...Object.keys(data.entries), ...Object.keys(data.bonusActivities)])].sort();
+    const rows = [["date", "alcohol_free", "worked_out", "workout_type", "notes", "made_time_to_sew"], ...dates.map((date) => {
+      const entry = data.entries[date];
+      return [date, entry?.alcoholFree ?? "", entry?.workedOut ?? "", entry?.workoutType ?? "", entry?.notes ?? "", data.bonusActivities[date]?.sewing ?? false];
+    })];
     download("golden-days-calendar.csv", rows.map((row) => row.map(csvCell).join(",")).join("\n"));
   }
   function exportAll() { download("golden-days-backup.json", JSON.stringify(data, null, 2), "application/json"); }
@@ -216,7 +242,7 @@ export default function App() {
         <div className="home-columns">
           <section className="card home-calendar">
             <div className="card-heading"><div><p className="eyebrow">YOUR RHYTHM</p><h2>{formatMonth(month)}</h2></div><CalendarControls month={month} setMonth={setMonth} today={today} /></div>
-            <Calendar month={month} entries={data.entries} today={today} startDate={data.startDate} onSelect={openEntry} />
+            <Calendar month={month} entries={data.entries} bonusActivities={data.bonusActivities} today={today} startDate={data.startDate} onSelect={openEntry} />
             <Legend />
           </section>
           <aside className="side-stack">
@@ -234,7 +260,7 @@ export default function App() {
       </section>}
       {tab === "Calendar" && <section className="page">
         <PageTitle eyebrow="A YEAR OF SMALL CHOICES" title="Your calendar" intro="Every day is its own page. Unlogged days are simply waiting." />
-        <section className="card calendar-page-card"><div className="card-heading"><h2>{formatMonth(month)}</h2><CalendarControls month={month} setMonth={setMonth} today={today} /></div><Calendar month={month} entries={data.entries} today={today} startDate={data.startDate} onSelect={openEntry} /><Legend /></section>
+        <section className="card calendar-page-card"><div className="card-heading"><h2>{formatMonth(month)}</h2><CalendarControls month={month} setMonth={setMonth} today={today} /></div><Calendar month={month} entries={data.entries} bonusActivities={data.bonusActivities} today={today} startDate={data.startDate} onSelect={openEntry} /><Legend /></section>
         <div className="card year-card"><div className="card-heading"><div><p className="eyebrow">THE BIGGER PICTURE</p><h2>Your year at a glance</h2></div><select aria-label="Choose year" value={month.getFullYear()} onChange={(event) => setMonth(new Date(Number(event.target.value), month.getMonth(), 1))}>{Array.from({ length: 8 }, (_, i) => 2026 + i).map((year) => <option key={year}>{year}</option>)}</select></div><YearGrid year={month.getFullYear()} entries={data.entries} today={today} startDate={data.startDate} onSelect={openEntry} /><p className="subtle">Golden = alcohol-free · Gray = alcohol · Star = workout · Blank = not logged</p></div>
       </section>}
       {tab === "Rewards" && <section className="page">
@@ -254,7 +280,7 @@ export default function App() {
         </article>)}</div>
         <section className="card ledger-card"><div className="card-heading"><div><p className="eyebrow">THE DETAILS, WHEN YOU WANT THEM</p><h2>Your points & cash ledger</h2></div><button className="button button-outline" onClick={() => setModal("purchase")}>＋ Record a purchase</button></div>
           <div className="ledger-totals"><span>Points redeemed <b>{data.redemptions.reduce((s, item) => s + item.points, 0)}</b></span><span>Points converted <b>{data.conversions.reduce((s, item) => s + item.points, 0)}</b></span><span>Cash redeemed <b>{money(cashSpent)}</b></span></div>
-          <div className="transaction-list">{[...Object.entries(data.entries).map(([date, entry]) => ({ title: "Daily achievement", detail: `${pointsFor(entry)} points · ${entry.alcoholFree ? "alcohol-free" : "alcohol"}${entry.workedOut ? " · workout" : ""}`, date })), ...data.redemptions.map((item) => ({ title: item.name, detail: `${item.points} points · reward`, date: item.date })), ...data.conversions.map((item) => ({ title: "Points converted to cash", detail: `${item.points} pts at ${money(item.rate)} / point · ${money(item.amount)}`, date: item.date })), ...data.purchases.map((item) => ({ title: item.name, detail: `${money(item.amount)} · cash purchase`, date: item.date }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map((item, index) => <div className="transaction" key={`${item.title}-${item.date}-${index}`}><span className="transaction-dot">✦</span><div><strong>{item.title}</strong><small>{item.detail}</small></div><time>{item.date}</time></div>)}{!Object.keys(data.entries).length && !data.redemptions.length && !data.conversions.length && !data.purchases.length && <p className="subtle">Your rewards story starts whenever you are ready.</p>}</div>
+          <div className="transaction-list">{[...dailyTransactions, ...data.redemptions.map((item) => ({ title: item.name, detail: `${item.points} points · reward`, date: item.date })), ...data.conversions.map((item) => ({ title: "Points converted to cash", detail: `${item.points} pts at ${money(item.rate)} / point · ${money(item.amount)}`, date: item.date })), ...data.purchases.map((item) => ({ title: item.name, detail: `${money(item.amount)} · cash purchase`, date: item.date }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map((item, index) => <div className="transaction" key={`${item.title}-${item.date}-${index}`}><span className="transaction-dot">✦</span><div><strong>{item.title}</strong><small>{item.detail}</small></div><time>{item.date}</time></div>)}{!dailyTransactions.length && !data.redemptions.length && !data.conversions.length && !data.purchases.length && <p className="subtle">Your rewards story starts whenever you are ready.</p>}</div>
         </section>
         <section className="card cash-card"><div><p className="eyebrow">A VIRTUAL PERSONAL LEDGER</p><h2>Cash rewards bank</h2><p className="subtle">No bank connection, transfers or real-money transactions — just a personal way to keep track.</p></div><div className="cash-actions"><strong>{money(cashBalance)}</strong><button className="button button-outline" onClick={() => setModal("convert")}>Convert points</button></div></section>
         <section className="card savings-card"><div className="card-heading"><div><p className="eyebrow">SOMETHING LOVELY ON THE HORIZON</p><h2>{data.goal.active && data.goal.name ? data.goal.name : "A savings goal"}</h2></div><button className="button button-outline" onClick={() => setModal("goal")}>{data.goal.active ? "Edit goal" : "Set a goal"}</button></div>{data.goal.active && data.goal.target > 0 ? <><div className="goal-amounts"><strong>{money(cashBalance)}</strong><span>of {money(data.goal.target)}</span></div><Progress value={Math.max(0, cashBalance)} max={data.goal.target} /><p className="subtle">{money(Math.max(0, data.goal.target - cashBalance))} to go · progress reflects your cash rewards bank.</p></> : <p className="subtle">Name a dream purchase and track progress with your cash rewards balance.</p>}</section>
@@ -262,8 +288,8 @@ export default function App() {
       {tab === "Insights" && <section className="page">
         <PageTitle eyebrow="GENTLE REFLECTION" title="Your year in moments" intro="Notice what you have made space for. No comparisons, just your own story." />
         <div className="insight-range"><label>View year <select value={month.getFullYear()} onChange={(event) => setMonth(new Date(Number(event.target.value), month.getMonth(), 1))}>{Array.from({ length: 8 }, (_, i) => 2026 + i).map((year) => <option key={year}>{year}</option>)}</select></label><span>Lifetime points: <strong>{allEarned}</strong></span></div>
-        <div className="insights-grid"><Insight title="Alcohol-free days by month" entries={data.entries} year={month.getFullYear()} kind="alcohol" /><Insight title="Workout days by month" entries={data.entries} year={month.getFullYear()} kind="workout" /><Insight title="Points gathered by month" entries={data.entries} year={month.getFullYear()} kind="points" /><Insight title="Days with both habits" entries={data.entries} year={month.getFullYear()} kind="both" /></div>
-        <div className="card annual-summary"><p className="eyebrow">A YEAR OF CARE</p><h2>{month.getFullYear()} so far</h2><div className="annual-numbers"><Summary label="Golden days" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.alcoholFree).length} /><Summary label="Workout stars" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.workedOut).length} /><Summary label="Both habits" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.alcoholFree && e.workedOut).length} /><Summary label="Points earned" value={Object.entries(data.entries).filter(([date]) => date.startsWith(String(month.getFullYear()))).reduce((sum, [, entry]) => sum + pointsFor(entry), 0)} /></div></div>
+        <div className="insights-grid"><Insight title="Alcohol-free days by month" entries={data.entries} bonusActivities={data.bonusActivities} year={month.getFullYear()} kind="alcohol" /><Insight title="Workout days by month" entries={data.entries} bonusActivities={data.bonusActivities} year={month.getFullYear()} kind="workout" /><Insight title="Points gathered by month" entries={data.entries} bonusActivities={data.bonusActivities} year={month.getFullYear()} kind="points" /><Insight title="Days with both habits" entries={data.entries} bonusActivities={data.bonusActivities} year={month.getFullYear()} kind="both" /></div>
+        <div className="card annual-summary"><p className="eyebrow">A YEAR OF CARE</p><h2>{month.getFullYear()} so far</h2><div className="annual-numbers"><Summary label="Golden days" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.alcoholFree).length} /><Summary label="Workout stars" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.workedOut).length} /><Summary label="Both habits" value={Object.entries(data.entries).filter(([date, e]) => date.startsWith(String(month.getFullYear())) && e.alcoholFree && e.workedOut).length} /><Summary label="Points earned" value={[...new Set([...Object.keys(data.entries).filter((date) => date.startsWith(String(month.getFullYear()))), ...Object.keys(data.bonusActivities).filter((date) => date.startsWith(String(month.getFullYear())))])].reduce((sum, date) => sum + pointsOnDay(data.entries[date], data.bonusActivities[date]), 0)} /></div></div>
         <div className="card lifetime-card"><p className="eyebrow">YOUR LIFETIME STORY</p><h2>All the good things add up.</h2><div className="lifetime-bar"><span style={{ width: `${Math.min(100, allEarned ? spent / allEarned * 100 : 0)}%` }} /></div><p className="subtle">{allEarned} points earned · {spent} points put toward rewards and cash · {balance} available</p></div>
       </section>}
       {tab === "Settings" && <section className="page settings-page">
@@ -281,7 +307,11 @@ export default function App() {
         <div className="sheet-handle" /><div className="sheet-head"><div><p className="eyebrow">A MOMENT FOR YOU</p><h2>{new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date(`${selectedDate}T12:00:00`))}</h2></div><button type="button" className="icon-button" onClick={() => setModal("")}>×</button></div>
         <Question title="Was I alcohol-free today?" value={entryDraft.alcoholFree} onChange={(value) => setEntryDraft({ ...entryDraft, alcoholFree: value })} />
         <Question title="Did I work out today?" value={entryDraft.workedOut} onChange={(value) => setEntryDraft({ ...entryDraft, workedOut: value })} />
-        <div className="points-preview"><span>Today’s points</span><strong>{pointsFor(entryDraft)} <small>pts</small></strong></div>
+        <details className="bonus-section" open={bonusExpanded} onToggle={(event) => setBonusExpanded(event.currentTarget.open)}>
+          <summary><span><span className="eyebrow">OPTIONAL ACTIVITIES</span><strong>A Little Extra Gold</strong></span><span className="bonus-chevron">⌄</span></summary>
+          <label className="bonus-activity"><input type="checkbox" checked={Boolean(data.bonusActivities[selectedDate]?.sewing)} onChange={(event) => setSewingBonus(event.target.checked)} /><span>🧵 Made time to sew</span><strong>+3 pts</strong></label>
+        </details>
+        <div className="points-preview"><span>Today’s points</span><strong>{pointsOnDay(entryDraft, data.bonusActivities[selectedDate])} <small>pts</small></strong></div>
         {entryDraft.workedOut && <label>Workout type <input value={entryDraft.workoutType ?? ""} onChange={(event) => setEntryDraft({ ...entryDraft, workoutType: event.target.value })} placeholder="Optional" /></label>}
         <label>A note to yourself <textarea value={entryDraft.notes ?? ""} onChange={(event) => setEntryDraft({ ...entryDraft, notes: event.target.value })} placeholder="Optional" /></label>
         <div className="sheet-actions">{data.entries[selectedDate] && <button className="text-button" type="button" onClick={clearEntry}>Clear entry</button>}<button className="button button-dark" type="submit">Save my day</button></div>
@@ -309,12 +339,12 @@ function Stat({ label, value, unit, highlight = false }: { label: string; value:
 function PageTitle({ eyebrow, title, intro }: { eyebrow: string; title: string; intro: string }) { return <header className="page-title"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="subtle">{intro}</p></header>; }
 function Progress({ value, max }: { value: number; max: number }) { return <div className="progress-track"><span style={{ width: `${max ? Math.min(100, value / max * 100) : 0}%` }} /></div>; }
 function CalendarControls({ month, setMonth, today }: { month: Date; setMonth: (date: Date) => void; today: string }) { return <div className="calendar-controls"><button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button><button className="today-link" onClick={() => setMonth(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1))}>Today</button><button aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}>›</button></div>; }
-function Calendar({ month, entries, today, startDate, onSelect }: { month: Date; entries: Data["entries"]; today: string; startDate: string; onSelect: (date: string) => void }) {
+function Calendar({ month, entries, bonusActivities, today, startDate, onSelect }: { month: Date; entries: Data["entries"]; bonusActivities: Data["bonusActivities"]; today: string; startDate: string; onSelect: (date: string) => void }) {
   const days = monthDates(month);
-  return <div className="calendar-grid"><div className="weekdays">{["S", "M", "T", "W", "T", "F", "S"].map((day, i) => <span key={`${day}-${i}`}>{day}</span>)}</div><div className="month-days">{days.map((day, index) => day ? <button key={day} className={`day ${entries[day] ? entries[day].alcoholFree ? "day-golden" : "day-gray" : ""} ${day === today ? "day-today" : ""} ${day > today || day < startDate ? "day-disabled" : ""}`} disabled={day > today || day < startDate} onClick={() => onSelect(day)} aria-label={`${day}${entries[day] ? `, ${pointsFor(entries[day])} points` : ", not logged"}`}><span>{Number(day.slice(-2))}</span>{entries[day]?.workedOut && <b>★</b>}</button> : <span className="empty-day" key={`empty-${index}`} />)}</div></div>;
+  return <div className="calendar-grid"><div className="weekdays">{["S", "M", "T", "W", "T", "F", "S"].map((day, i) => <span key={`${day}-${i}`}>{day}</span>)}</div><div className="month-days">{days.map((day, index) => day ? <button key={day} className={`day ${entries[day] ? entries[day].alcoholFree ? "day-golden" : "day-gray" : ""} ${day === today ? "day-today" : ""} ${day > today || day < startDate ? "day-disabled" : ""}`} disabled={day > today || day < startDate} onClick={() => onSelect(day)} aria-label={`${day}${entries[day] ? `, ${pointsOnDay(entries[day], bonusActivities[day])} points${bonusPointsFor(bonusActivities[day]) ? ` including ${bonusPointsFor(bonusActivities[day])} bonus points` : ""}` : ", not logged"}${!entries[day] && bonusPointsFor(bonusActivities[day]) ? `, ${bonusPointsFor(bonusActivities[day])} bonus points` : ""}`}><span>{Number(day.slice(-2))}</span>{entries[day]?.workedOut && <b>★</b>}</button> : <span className="empty-day" key={`empty-${index}`} />)}</div></div>;
 }
 function Legend() { return <div className="legend"><span><i className="legend-gold" /> Alcohol-free</span><span><i className="legend-gray" /> Alcohol</span><span><b>★</b> Workout</span><span><i className="legend-blank" /> Not logged</span></div>; }
 function Question({ title, value, onChange }: { title: string; value: boolean; onChange: (value: boolean) => void }) { return <fieldset className="question"><legend>{title}</legend><div><button type="button" className={value ? "choice selected" : "choice"} onClick={() => onChange(true)}>Yes</button><button type="button" className={!value ? "choice selected" : "choice"} onClick={() => onChange(false)}>No</button></div></fieldset>; }
 function Summary({ label, value }: { label: string; value: number }) { return <div><strong>{value}</strong><span>{label}</span></div>; }
 function YearGrid({ year, entries, today, startDate, onSelect }: { year: number; entries: Data["entries"]; today: string; startDate: string; onSelect: (date: string) => void }) { return <div className="year-grid">{Array.from({ length: 12 }, (_, m) => { const date = new Date(year, m, 1); const cells = monthDates(date); return <div className="mini-month" key={m}><h3>{new Intl.DateTimeFormat("en", { month: "short" }).format(date)}</h3><div className="mini-days">{cells.map((day, i) => day ? <button key={day} title={day} disabled={day > today || day < startDate} className={`${entries[day] ? entries[day].alcoholFree ? "mini-gold" : "mini-gray" : ""} ${day === today ? "mini-today" : ""}`} onClick={() => onSelect(day)}>{entries[day]?.workedOut ? "★" : ""}</button> : <i key={`x${i}`} />)}</div></div>; })}</div>; }
-function Insight({ title, entries, year, kind }: { title: string; entries: Data["entries"]; year: number; kind: "alcohol" | "workout" | "points" | "both" }) { const values = Array.from({ length: 12 }, (_, m) => Object.entries(entries).filter(([date]) => date.startsWith(`${year}-${String(m + 1).padStart(2, "0")}`)).reduce((sum, [, entry]) => sum + (kind === "alcohol" ? Number(entry.alcoholFree) : kind === "workout" ? Number(entry.workedOut) : kind === "both" ? Number(entry.alcoholFree && entry.workedOut) : pointsFor(entry)), 0)); const max = Math.max(1, ...values); return <article className="card chart-card"><p className="eyebrow">{title}</p><div className="bar-chart">{values.map((value, i) => <div className="bar-column" key={i}><span title={`${value}`} style={{ height: `${Math.max(value ? 8 : 2, value / max * 100)}%` }} /><small>{new Intl.DateTimeFormat("en", { month: "narrow" }).format(new Date(year, i, 1))}</small></div>)}</div></article>; }
+function Insight({ title, entries, bonusActivities, year, kind }: { title: string; entries: Data["entries"]; bonusActivities: Data["bonusActivities"]; year: number; kind: "alcohol" | "workout" | "points" | "both" }) { const values = Array.from({ length: 12 }, (_, m) => { const month = `${year}-${String(m + 1).padStart(2, "0")}`; const habits = Object.entries(entries).filter(([date]) => date.startsWith(month)).reduce((sum, [, entry]) => sum + (kind === "alcohol" ? Number(entry.alcoholFree) : kind === "workout" ? Number(entry.workedOut) : kind === "both" ? Number(entry.alcoholFree && entry.workedOut) : pointsFor(entry)), 0); const bonus = kind === "points" ? Object.entries(bonusActivities).filter(([date]) => date.startsWith(month)).reduce((sum, [, activity]) => sum + bonusPointsFor(activity), 0) : 0; return habits + bonus; }); const max = Math.max(1, ...values); return <article className="card chart-card"><p className="eyebrow">{title}</p><div className="bar-chart">{values.map((value, i) => <div className="bar-column" key={i}><span title={`${value}`} style={{ height: `${Math.max(value ? 8 : 2, value / max * 100)}%` }} /><small>{new Intl.DateTimeFormat("en", { month: "narrow" }).format(new Date(year, i, 1))}</small></div>)}</div></article>; }
